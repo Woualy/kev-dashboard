@@ -43,8 +43,8 @@ STATUS = [  # météo Cloud & SaaS : flux publics d'état de service
     dict(id="azure", name="Azure", url="https://azure.status.microsoft/en-us/status", kind="rss_active", feed="https://rssfeed.azure.status.microsoft/en-us/status/feed/"),
     dict(id="aws", name="AWS", url="https://health.aws.amazon.com/health/status", kind="rss", feed="https://status.aws.amazon.com/rss/all.rss"),
     dict(id="cloudflare", name="Cloudflare", url="https://www.cloudflarestatus.com/", kind="statuspage", feed="https://www.cloudflarestatus.com/api/v2/summary.json"),
-    dict(id="ovh", name="OVHcloud", url="https://status.ovhcloud.com/", kind="statuspage", feed="https://status.ovhcloud.com/api/v2/summary.json",
-         hint="pas de flux public vérifié : voir la page officielle"),
+    dict(id="ovh", name="OVHcloud", url="https://web-cloud.status-ovhcloud.com/", kind="statuspage_rss",
+         feed="https://web-cloud.status-ovhcloud.com/history.rss"),
 ]
 RANSOM = [  # (URL, tout est déjà filtré sur la France ?)
     ("https://api.ransomware.live/v2/recentvictims", False),
@@ -279,6 +279,35 @@ def rss_events(xml, size=160):
     return out
 
 
+def sp_history(xml, scope):
+    """Historique d'incidents Atlassian Statuspage (history.rss) : la mise à jour la plus récente est en tête de chaque description."""
+    now = time.time() * 1000
+    incidents, maint = [], []
+    for n in ET.fromstring(xml).iter():
+        if n.tag.split("}")[-1] != "item":
+            continue
+        title = plain(tx(n, "title"))
+        raw = tx(n, "description")
+        m = re.search(r"<strong>([^<]+)</strong>\s*-\s*(.*?)(?:</p>|$)", raw, re.S)
+        label = m.group(1).strip().lower() if m else ""
+        ts = ms(tx(n, "pubDate"))
+        if not ts or now - ts > 14 * 86400000:
+            continue  # entrée trop ancienne : on ne la considère plus comme en cours
+        is_maint = bool(tx(n, "maintenanceEndDate")) or "maintenance" in title.lower()
+        if is_maint:
+            if label in ("in progress", "update"):
+                maint.append(title)
+        elif label in ("investigating", "identified", "update"):
+            incidents.append((title, label))
+        elif label == "monitoring":
+            maint.append(title + " (surveillance après correction)")
+    if incidents:
+        return "deg", f"{incidents[0][0]} · {incidents[0][1]}"[:140], len(incidents)
+    if maint:
+        return "ok", ("Maintenance ou surveillance : " + maint[0])[:140], 0
+    return "ok", f"Aucun incident en cours ({scope})", 0
+
+
 def check_service(s):
     base = dict(id=s["id"], name=s["name"], url=s["url"])
     try:
@@ -290,6 +319,9 @@ def check_service(s):
             inc = [i.get("name", "") for i in j.get("incidents", [])]
             return dict(base, state=state, note=(inc[0] if inc else st.get("description", ""))[:140], n=len(inc))
         now = time.time() * 1000
+        if s["kind"] == "statuspage_rss":
+            state, note, k = sp_history(raw, "Web Cloud")
+            return dict(base, state=state, note=note, n=k)
         if s["kind"] == "m365":
             # Flux « Microsoft Admin Center Status » : tous les titres sont identiques et un message permanent
             # (« This site is updated when service issues… ») est republié en permanence : on l'écarte, puis on ne retient
