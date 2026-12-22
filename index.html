@@ -105,7 +105,7 @@ main[hidden],#vig[hidden]{display:none!important}
 </head>
 <body>
 <header>
-  <div class="brand">Cyber mission control<small>Veille France · actualisation automatique toutes les 30 min · build 24/11-a</small></div>
+  <div class="brand">Cyber mission control<small>Veille France · actualisation automatique toutes les 30 min · build 14/12-a</small></div>
   <nav class="tabs" role="tablist" aria-label="Pages"><button role="tab" data-a="page" data-p="veille">Veille</button><button role="tab" data-a="page" data-p="zd" id="tabzd">Zero day<small id="tabzdn"></small></button></nav>
   <div id="iocw"><input id="ioc" type="search" placeholder="IP, domaine, hash, URL, CVE  ( / )" aria-label="Rechercher un indicateur" autocomplete="off"><div id="iocr"></div></div><div id="clock"></div><div id="st"></div>
   <button data-a="refresh" title="Actualiser maintenant" aria-label="Actualiser">⟳</button>
@@ -159,7 +159,7 @@ function loadFeeds(){let f=store.get('cv_feeds',null)||DEF.slice();f=f.map(x=>/c
 const S={feeds:loadFeeds(),items:store.get('cv_cache',[]),st:{},read:new Set(store.get('cv_read',[])),kev:store.get('cv_kev',null),cve:store.get('cv_cve',null),
  watch:store.get('cv_watch','Microsoft, Fortinet, Citrix, Cisco, Ivanti, VMware, Palo Alto, Veeam'),gh:store.get('cv_gh',null),rec:store.get('cv_rec',{}),ghf:store.get('cv_ghf',true),gerr:'',kerr:'',cerr:'',map:'',loading:false,last:store.get('cv_last',0),timer:1800};
 S.items.forEach(a=>{if(!a.z){const f=S.feeds.find(x=>x.id===a.fid);a.z=f?zone(f):'int'}}); // anciens caches sans zone
-S.fail={};S.base=store.get('cv_base','https://raw.githubusercontent.com/Woualy/kev-dashboard/data/');S.ent=store.get('cv_ent','');S.srv=null;S.zd=store.get('cv_zd',[]);S.pg=store.get('cv_pg','veille');S.zf=Object.assign({zero:false,wo:false,hi:false,grp:true},store.get('cv_zf',{}));S.zf.q='';S.zopen=new Set();S.cloud=store.get('cv_cl',null);S.ransom=store.get('cv_rs',null);S.wo=store.get('cv_wo',false);
+S.fail={};S.base=store.get('cv_base','https://raw.githubusercontent.com/Woualy/kev-dashboard/data/');S.ent=store.get('cv_ent','');S.level=null;S.srv=null;S.zd=store.get('cv_zd',[]);S.pg=store.get('cv_pg','veille');S.zf=Object.assign({zero:false,wo:false,hi:false,grp:true},store.get('cv_zf',{}));S.zf.q='';S.zopen=new Set();S.cloud=store.get('cv_cl',null);S.ransom=store.get('cv_rs',null);S.wo=store.get('cv_wo',false);
 const saveFeeds=()=>store.set('cv_feeds',S.feeds),saveRead=()=>store.set('cv_read',[...S.read].slice(-3000));
 
 const ROUTES=[['direct',u=>u],['codetabs',u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)],['corsproxy',u=>'https://corsproxy.io/?'+encodeURIComponent(u)],['allorigins',u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u)]];
@@ -245,15 +245,15 @@ async function loadCve(){
 async function loadServer(){ // données préparées par GitHub Actions (branche « data »)
   try{
     const g=async f=>{const r=await fetch(S.base+f+'?t='+Math.floor(Date.now()/3e5));if(!r.ok)throw Error(f+' : HTTP '+r.status);return r.json()};
-    const opt=['history.json','status.json','ransom.json'];
-    const [m,fe,kv,cv,hi,sj,rj]=await Promise.all(['meta.json','feeds.json','kev.json','cve.json','history.json','status.json','ransom.json'].map(f=>g(f).catch(e=>opt.includes(f)?null:Promise.reject(e))));
+    const opt=['history.json','status.json','ransom.json','level.json'];
+    const [m,fe,kv,cv,hi,sj,rj,lj]=await Promise.all(['meta.json','feeds.json','kev.json','cve.json','history.json','status.json','ransom.json','level.json'].map(f=>g(f).catch(e=>opt.includes(f)?null:Promise.reject(e))));
     const on=new Set(S.feeds.filter(f=>f.on!==false).map(f=>f.id));
     const all=fe.items.filter(a=>on.has(a.fid)).map(a=>{a.vol=a.z==='leak'?volume(a.title+' '+a.sum):0;a.sev=severity(a,a.z);return a}).sort((a,b)=>b.ts-a.ts);
     S.zd=all.filter(a=>a.z==='zd').slice(0,400);S.items=all.filter(a=>a.z!=='zd').slice(0,500);
     const sid=new Set(Object.keys(m.feeds||{})),loc=S.feeds.filter(f=>f.on!==false&&!sid.has(f.id)),old=store.get('cv_cache',[]);
     S.kev=kv;S.kerr='';S.gh=cv.gh;S.rec=cv.recs;S.gerr='';if(hi){S.cve=hi;S.cerr=''}
     Object.entries(m.feeds||{}).forEach(([id,x])=>{S.st[id]=x.ok?{ok:1,n:x.n,via:'serveur'}:{ok:0,err:x.err||'erreur côté serveur'}});
-    S.srv={at:Date.parse(m.generatedAt),parts:m.parts};if(sj){S.cloud=sj;store.set('cv_cl',sj)}if(rj){S.ransom=rj;store.set('cv_rs',rj)}
+    S.srv={at:Date.parse(m.generatedAt),parts:m.parts};if(sj){S.cloud=sj;store.set('cv_cl',sj)}if(rj){S.ransom=rj;store.set('cv_rs',rj)}S.level=lj&&lj.components?lj:null;
     store.set('cv_cache',S.items);store.set('cv_zd',S.zd);store.set('cv_kev',S.kev);store.set('cv_gh',S.gh);store.set('cv_rec',S.rec);if(hi)store.set('cv_cve',hi);
     if(loc.length)mergeLocal(loc,old); // flux ajoutés dans ce navigateur : chargés en arrière-plan puis fusionnés
     return true;
@@ -319,12 +319,23 @@ const dueBadge=x=>{const d=Date.parse(x.due);if(isNaN(d))return '';const t=new D
 const n1=v=>Number(!!v);
 const recs=()=>Object.values(S.rec).sort((a,b)=>(n1(b.k)-n1(a.k))||(n1(recHit(b))-n1(recHit(a)))||((b.ep??-1)-(a.ep??-1))||b.s-a.s||b.ts-a.ts);
 const recHit=x=>{const r=watchRe();return r&&r.test(x.v+' '+x.p+' '+x.t)};
+/* Niveau de vigilance COMMUN au dashboard et au wallboard : calculé une seule fois côté serveur (level.json).
+   localLevel() applique exactement la même formule si level.json est absent (mode direct, ancien serveur). */
+function localLevel(){
+  const now=Date.now(),kv=kevRecent(7),al=since(zi('alerte'),7).length,lk=since(zi('leak'),7).length,rs=((S.ransom&&S.ransom.items)||[]).filter(x=>now-x.d<7*DAY).length,fr=lk+rs;
+  const sv=(S.cloud&&S.cloud.services)||[],out=sv.filter(x=>x.state==='out').length,deg=sv.filter(x=>x.state==='deg').length,p=out+deg,ix=(v,a,b,c)=>v<a?0:v<b?1:v<c?2:3;
+  const components=[
+    {k:'Alertes officielles',v:al,u:'alerte'+(al>1?'s':'')+' CERT-FR · 7 j',i:al===0?0:al===1?1:al<4?2:3},
+    {k:'Failles exploitées',v:kv.length,u:'ajouts catalogue CISA · 7 j',i:ix(kv.length,8,15,25)},
+    {k:'Fuites et rançongiciels',v:fr,u:'cas en France · 7 j',i:ix(fr,10,20,35)},
+    {k:'Cloud et SaaS',v:p,u:p?'service'+(p>1?'s':'')+' perturbé'+(p>1?'s':''):'tous opérationnels',i:out?3:deg>=2?2:deg?1:0}];
+  let level=Math.round(components.reduce((t,x)=>t+x.i,0)/4);if(out)level=Math.max(level,2);
+  return {level,components};
+}
 function vigilance(){
-  const al=since(zi('alerte'),7).length,kv=kevRecent(7),kw=kv.filter(kevHit).length,lk=since(zi('leak'),7).filter(a=>a.sev==='URGENT').length;
-  const cw=Object.values(S.rec).filter(x=>Date.now()-x.ts<DAY&&x.s>=9&&recHit(x)).length;
-  const score=al*3+kw*2+kv.length+lk*2+cw;
-  const lv=score<6?0:score<14?1:score<26?2:3;
-  return {lv,score,cw,al,kv:kv.length,kw,lk,name:['Normale','Soutenue','Élevée','Critique'][lv],col:['#4cc38a','#e8c85a','#f29a4b','#f0605d'][lv]};
+  const base=S.level&&S.level.components?S.level:localLevel(),c=base.components,lv=base.level;
+  const kv=kevRecent(7),kw=kv.filter(kevHit).length,cw=Object.values(S.rec).filter(x=>Date.now()-x.ts<DAY&&x.s>=9&&recHit(x)).length; // périmètre : affiché à part, sans influence sur le niveau
+  return {lv,cw,al:c[0].v,kv:kv.length,kw,c,shared:!!(S.level&&S.level.components),name:['Normale','Soutenue','Élevée','Critique'][lv],col:['#4cc38a','#e8c85a','#f29a4b','#f0605d'][lv]};
 }
 
 /* ---- Rendu ---- */
@@ -341,8 +352,8 @@ function vig(){
   const v=vigilance(),lc=Math.max(0,...[...zi('alerte'),...zi('avis')].map(a=>a.ts)),age=lc?Math.floor((Date.now()-lc)/DAY):null;
   const warn=(age===null||age>=3)?` <span class="err">· ⚠ CERT-FR non actualisé${age===null?'':' depuis '+age+' j'} : niveau potentiellement sous-estimé</span>`:'';
   $('#vig').style.setProperty('--lvl',v.col);
-  $('#vig').innerHTML=`<div><div class="sub">Niveau de vigilance France (indicatif, calculé sur 7 jours)</div><h1>${v.name}</h1></div><div class="seg">${[0,1,2,3].map(i=>`<i class="${i<=v.lv?'on':''}"></i>`).join('')}</div>
-  <div class="sub">${v.al} alerte(s) CERT-FR · ${v.kv} ajout(s) CISA KEV dont ${v.kw} sur ton périmètre · ${v.lk} fuite(s) FR urgente(s) · ${v.cw} nouveau(x) CVE critique(s) sur ton périmètre${warn}</div>`;
+  $('#vig').innerHTML=`<div><div class="sub">Niveau de vigilance France · identique au wallboard · 7 jours${v.shared?'':' · calcul local'}</div><h1>${v.name}</h1></div><div class="seg">${[0,1,2,3].map(i=>`<i class="${i<=v.lv?'on':''}"></i>`).join('')}</div>
+  <div class="sub">${v.c[0].v} alerte(s) CERT-FR · ${v.c[1].v} ajout(s) CISA KEV dont ${v.kw} sur ton périmètre · ${v.c[2].v} fuite(s) et rançongiciel(s) en France · Cloud : ${v.c[3].v?v.c[3].v+' ':''}${v.c[3].u} · ${v.cw} nouveau(x) CVE critique(s) sur ton périmètre${warn}</div>`;
 }
 function kpis(){
   const v=vigilance(),c=S.cve,fb=since(zi('leak'),30),un=S.items.filter(a=>a.sev==='URGENT'&&!S.read.has(a.id)&&a.z!=='int').length;

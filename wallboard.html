@@ -93,7 +93,7 @@ const P = new URLSearchParams(location.search);
 let BASE = P.get("base") || "https://raw.githubusercontent.com/Woualy/kev-dashboard/data/";
 if (!/^https:\/\//.test(BASE)) BASE = "https://raw.githubusercontent.com/Woualy/kev-dashboard/data/";
 if (!BASE.endsWith("/")) BASE += "/";
-const FILES = ["meta", "feeds", "kev", "cve", "history", "status", "ransom"], OPT = ["history", "status", "ransom"], BSEC = Math.max(5, +P.get("t") || 9);
+const FILES = ["meta", "feeds", "kev", "cve", "history", "status", "ransom", "level"], OPT = ["history", "status", "ransom", "level"], BSEC = Math.max(5, +P.get("t") || 9);
 const C = { ok: "#35e08e", y: "#ffd54a", h: "#ff9a3c", u: "#ff5252", a: "#4fc3f7", v: "#b794ff", g: "#6f819a" };
 const LV = [{ n: "NORMAL", c: C.ok, k: "ok" }, { n: "SOUTENU", c: C.y, k: "y" }, { n: "\xC9LEV\xC9", c: C.h, k: "o" }, { n: "CRITIQUE", c: C.u, k: "r" }];
 const D = {};
@@ -224,7 +224,7 @@ const hbars = (rows, c) => {
   return rows.map((r) => '<div class="hb"><span>'.concat(esc(r[0]), '</span><div><i style="width:').concat(Math.max(r[1] / m * 100, 3), "%;background:").concat(c, '"></i></div><span>').concat(r[1], "</span></div>")).join("");
 };
 function cVig() {
-  const v = levels(), lv = LV[v.L], w = items().filter((a) => Date.now() - a.ts < 7 * DAY), n = (z) => w.filter((a) => a.z === z).length;
+  const v = D.level && D.level.components ? { c: D.level.components, L: D.level.level } : levels(), lv = LV[v.L], w = items().filter((a) => Date.now() - a.ts < 7 * DAY), n = (z) => w.filter((a) => a.z === z).length;
   return '<div class="h">Niveau de vigilance \xB7 France</div><div class="gwrap">'.concat(gauge(v.L), '</div><div class="lvl ').concat(lv.k, '">').concat(lv.n, '</div>\n  <div class="comps">').concat(v.c.map((x) => '<div class="cr"><i style="background:'.concat(LV[x.i].c, '"></i><b>').concat(x.v, "</b><span>").concat(x.k, "<small>").concat(x.u, "</small></span></div>")).join(""), '</div>\n  <div class="off" style="margin-top:.6rem"><div><b class="r">').concat(n("alerte"), '</b><small>Alertes CERT-FR</small></div><div><b class="o">').concat(n("avis"), '</b><small>Avis CERT-FR</small></div><div><b style="color:').concat(C.v, '">').concat(n("cti"), '</b><small>Rapports menace</small></div></div>\n  <div class="cap">Indicateur indicatif \xB7 sources publiques \xB7 7 jours</div>');
 }
 function cCve() {

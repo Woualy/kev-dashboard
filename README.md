@@ -25,6 +25,15 @@ Bouton « Entités » : nom de l'organisation, domaines, fournisseurs. Les fuite
 ## Mises à jour régulières
 Les exécutions planifiées de GitHub (cron) sont « au mieux » : elles peuvent n'avoir lieu que toutes les quelques heures. Pour une cadence fiable, `trigger-update.ps1` déclenche le workflow toutes les 30 minutes depuis un poste ou serveur Windows toujours allumé (Planificateur de tâches). Le workflow se lance aussi à chaque modification de `scripts/` ou du workflow.
 
+## Sans dépendre d'un poste allumé
+`worker-cloudflare.js` : Worker Cloudflare gratuit qui déclenche le workflow toutes les 30 minutes (jeton stocké comme secret chiffré). Alternatives : une tâche planifiée (`trigger-update.ps1`) ou un `cron` + `curl` sur un serveur toujours allumé de l'organisation.
+
+## Météo Cloud : OVHcloud
+Lue depuis le flux `https://web-cloud.status-ovhcloud.com/history.rss` (statut Web Cloud uniquement) : incident « Investigating » ou « Identified » = dégradé ; « Monitoring » et maintenance en cours = signalés sans dégrader ; entrées de plus de 14 jours ignorées.
+
+## Niveau de vigilance commun
+`level.json` (calculé par `scripts/build_data.py`, fonction `build_level`) est lu par le dashboard de veille ET le wallboard : même niveau partout. Sans ce fichier, les deux pages appliquent la même formule en local. Le périmètre surveillé n'influence pas le niveau.
+
 ## Bon à savoir
 - Les flux sont définis en haut de `scripts/build_data.py` (liste `FEEDS`, mêmes id que le dashboard). Le bouton « Flux » du dashboard ne sert plus qu'au mode direct de secours.
 - Un flux qui échoue côté serveur garde son ancien contenu ; l'erreur apparaît dans `meta.json` et dans la fenêtre « Flux ».
