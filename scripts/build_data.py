@@ -386,11 +386,48 @@ def build_ransom():
     return dict(at=datetime.now(timezone.utc).isoformat(), items=out)
 
 
+LEVEL_NAMES = ["NORMAL", "SOUTENU", "ÉLEVÉ", "CRITIQUE"]
+
+
+def build_level(feeds, kev, status, ransom):
+    """Niveau de vigilance France : SOURCE UNIQUE, lue par le dashboard de veille et par le wallboard (même niveau partout).
+    Quatre composantes notées de 0 à 3 ; niveau = moyenne arrondie (demi vers le haut) ; une panne cloud impose au moins « ÉLEVÉ »."""
+    now = time.time() * 1000
+    wk = 7 * 86400000
+    items = [a for a in (feeds or {}).get("items", []) if a.get("z") != "zd"]
+    al = sum(1 for a in items if a.get("z") == "alerte" and now - a["ts"] < wk)
+    lk = sum(1 for a in items if a.get("z") == "leak" and now - a["ts"] < wk)
+    kv = [x for x in (kev or {}).get("v", []) if now - ms(x["d"]) < wk]
+    rs = sum(1 for x in (ransom or {}).get("items", []) if now - x["d"] < wk)
+    sv = (status or {}).get("services", [])
+    out = sum(1 for x in sv if x.get("state") == "out")
+    deg = sum(1 for x in sv if x.get("state") == "deg")
+    fr = lk + rs
+
+    def idx(v, a, b, c):
+        return 0 if v < a else 1 if v < b else 2 if v < c else 3
+
+    perturbes = out + deg
+    comps = [
+        dict(k="Alertes officielles", v=al, u="alerte" + ("s" if al > 1 else "") + " CERT-FR · 7 j", i=0 if al == 0 else 1 if al == 1 else 2 if al < 4 else 3),
+        dict(k="Failles exploitées", v=len(kv), u="ajouts catalogue CISA · 7 j", i=idx(len(kv), 8, 15, 25)),
+        dict(k="Fuites et rançongiciels", v=fr, u="cas en France · 7 j", i=idx(fr, 10, 20, 35)),
+        dict(k="Cloud et SaaS", v=perturbes, u=(f"service{'s' if perturbes > 1 else ''} perturbé{'s' if perturbes > 1 else ''}" if perturbes else "tous opérationnels"),
+             i=3 if out else 2 if deg >= 2 else 1 if deg else 0),
+    ]
+    level = int(sum(c["i"] for c in comps) / 4 + 0.5)  # arrondi « demi vers le haut », comme Math.round en JavaScript
+    if out:
+        level = max(level, 2)
+    return dict(at=datetime.now(timezone.utc).isoformat(), level=level, name=LEVEL_NAMES[level], components=comps,
+                kevRansomware=sum(1 for x in kv if x.get("r")))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     meta = dict(generatedAt=datetime.now(timezone.utc).isoformat(), feeds={}, parts={})
     jobs = [("feeds.json", lambda: build_feeds(meta)), ("kev.json", build_kev), ("cve.json", build_cve), ("history.json", build_history),
             ("status.json", build_status), ("ransom.json", build_ransom)]
+    res = {}
     for name, fn in jobs:
         try:
             data = fn()
@@ -398,8 +435,17 @@ def main():
         except Exception as e:
             data = prev(name)  # on conserve la version précédente
             meta["parts"][name] = f"erreur : {str(e)[:150]}" + (" (ancienne version conservée)" if data else "")
+        res[name] = data
         if data is not None:
             json.dump(data, open(os.path.join(OUT, name), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    try:  # niveau de vigilance commun (calculé une seule fois, ici)
+        lv = build_level(res.get("feeds.json"), res.get("kev.json"), res.get("status.json"), res.get("ransom.json"))
+        meta["parts"]["level.json"] = "ok"
+    except Exception as e:
+        lv = prev("level.json")
+        meta["parts"]["level.json"] = f"erreur : {str(e)[:150]}" + (" (ancienne version conservée)" if lv else "")
+    if lv is not None:
+        json.dump(lv, open(os.path.join(OUT, "level.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     json.dump(meta, open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(json.dumps(meta["parts"], ensure_ascii=False, indent=1))
 
