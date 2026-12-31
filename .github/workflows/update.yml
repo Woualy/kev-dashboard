@@ -2,7 +2,11 @@ name: Mise à jour des données
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # minutes « creuses » : GitHub retarde ou saute beaucoup d'exécutions planifiées aux heures rondes et aux demi-heures
+    - cron: "11,41 * * * *"
+  push:
+    branches: [main]
+    paths: ["scripts/**", ".github/workflows/**"]
   workflow_dispatch:
 
 permissions:
