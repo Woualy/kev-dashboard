@@ -1,45 +1,41 @@
-# Garmin Personal Bridge — v3
+# Cyber mission control — données préparées par GitHub Actions
 
-Passerelle personnelle Garmin Connect Personal API, lancée manuellement depuis GitHub Actions. Objectif : constituer progressivement une base d'entraînement exploitable sans dépendre d'Interval.icu.
+Un workflow planifié (toutes les 30 min) récupère côté GitHub les flux RSS (CERT-FR, FrenchBreaches, Zataz…), le catalogue CISA KEV,
+les nouveaux CVE (CVEProject/cvelistV5) et l'historique, puis publie 5 petits fichiers JSON sur la branche `data`.
+Le dashboard (`index.html`) les lit sur `raw.githubusercontent.com`, sans proxy public.
 
-## Nouveautés v3
+## Mise en place (dépôt public)
+1. Dans le dépôt, remplace le contenu de la branche `main` par ces fichiers : `.github/workflows/update.yml`, `scripts/build_data.py`, `index.html`, ce README.
+2. **Settings > Actions > General > Workflow permissions** : « Read and write permissions ».
+3. Onglet **Actions** > « Mise à jour des données » > **Run workflow**. Vérifie que la branche `data` apparaît avec 5 fichiers.
+4. Ouvre `index.html` en local. Le bouton « Réseau » teste l'accès aux données ; l'URL de base se règle dans la même fenêtre
+   (par défaut `https://raw.githubusercontent.com/Woualy/kev-dashboard/data/`).
 
-- Saisie des dates au format français **JJ/MM/AAAA** (ex. `04/01/2027`). Le script convertit ces dates en `YYYY-MM-DD` uniquement pour l'appel API Garmin.
-- Extraction des fichiers `.FIT` contenus dans les archives ZIP Garmin.
-- Décodage des messages FIT en JSON détaillé avec `fitdecode`.
-- Création de `fit_activity_summary.json` avec les métriques de session disponibles (durée, distance, D+, fréquence cardiaque, puissance, vitesse, cadence, calories).
-- Conservation des archives ZIP d'origine et des fichiers FIT bruts pour permettre une vérification ultérieure.
-- Le manifeste distingue archives téléchargées, FIT extraits et FIT décodés.
+## Fichiers produits par l'Action
+`feeds.json` (flux RSS), `kev.json`, `cve.json` (nouveaux CVE + score EPSS), `history.json`, `status.json` (météo Cloud & SaaS), `ransom.json` (revendications FR), `meta.json`.
 
-## Installation / mise à jour
+## Wallboard (écran de l'open space)
+`wallboard.html` : un seul écran très graphique (vigilance, CVE, failles exploitées, cloud, rançongiciels, fuites) avec un bandeau « URGENT / IMPORTANT / ACTUALITÉ » en bas, à partir des mêmes données.
+Paramètres d'URL : `?t=9` (secondes par titre du bandeau), `?base=https://…/data/` (autre source de données).
+Touches : flèches (titre précédent / suivant), F (plein écran). La page se recharge seule toutes les 6 heures.
 
-1. Décompresser l'archive v3.
-2. Dans le dépôt GitHub privé, remplacer les fichiers `src/export_garmin.py`, `requirements.txt`, `.github/workflows/sync-garmin.yml`, `README.md` et `.gitignore` par ceux de cette version. Le chemin `.github/workflows/` doit être conservé exactement.
-3. Vérifier que le secret `GARMIN_PERSONAL_API_KEY` existe toujours dans `Settings` → `Secrets and variables` → `Actions`. Ne jamais le copier dans le dépôt.
-4. Aller dans `Actions` → `Synchronisation Garmin (manuelle)` → `Run workflow`.
-5. Saisir les dates au format `JJ/MM/AAAA`, par exemple `20/12/2026` et `27/12/2026`.
-6. Cocher le téléchargement des archives d'activités pour obtenir les FIT.
-7. Lancer le workflow puis télécharger l'artefact `garmin-export-...`.
+## Entités surveillées (page Veille uniquement)
+Bouton « Entités » : nom de l'organisation, domaines, fournisseurs. Les fuites, revendications de rançongiciels et dépêches qui les mentionnent apparaissent dans un bandeau rouge. La liste reste dans le navigateur (jamais dans le dépôt) ; elle est incluse dans l'export de configuration, qu'il ne faut donc pas publier.
 
-## Contenu de l'artefact
+## Mises à jour régulières
+Les exécutions planifiées de GitHub (cron) sont « au mieux » : elles peuvent n'avoir lieu que toutes les quelques heures. Pour une cadence fiable, `trigger-update.ps1` déclenche le workflow toutes les 30 minutes depuis un poste ou serveur Windows toujours allumé (Planificateur de tâches). Le workflow se lance aussi à chaque modification de `scripts/` ou du workflow.
 
-- `activities.json` : activités sous forme de liste plate.
-- `activities_pages_raw.json` : réponses API brutes, page par page.
-- `activity_details/` : détails Garmin JSON par activité.
-- `fit_archives/` : ZIP originaux fournis par Garmin.
-- `fit_files/` : fichiers `.fit` extraits des ZIP.
-- `fit_decoded/` : messages FIT décodés en JSON, sans suppression des messages non reconnus par le résumé.
-- `fit_activity_summary.json` : résumé des métriques disponibles dans les messages FIT.
-- `manifest.json` : période, volumes exportés et éventuelles erreurs de décodage.
+## Sans dépendre d'un poste allumé
+`worker-cloudflare.js` : Worker Cloudflare gratuit qui déclenche le workflow toutes les 30 minutes (jeton stocké comme secret chiffré). Alternatives : une tâche planifiée (`trigger-update.ps1`) ou un `cron` + `curl` sur un serveur toujours allumé de l'organisation.
 
-## À savoir
+## Météo Cloud : OVHcloud
+Lue depuis le flux `https://web-cloud.status-ovhcloud.com/history.rss` (statut Web Cloud uniquement) : incident « Investigating » ou « Identified » = dégradé ; « Monitoring » et maintenance en cours = signalés sans dégrader ; entrées de plus de 14 jours ignorées.
 
-- Le décodeur utilisé est `fitdecode`, bibliothèque Python dédiée au décodage FIT. Le SDK FIT Python officiel Garmin existe également ; il pourra être évalué si une fonctionnalité du décodeur tiers manque.
-- Les champs réellement présents dépendent de l'appareil, du sport et des capteurs utilisés. Une métrique absente d'un FIT reste vide : elle n'est pas estimée.
-- La v3 ne récupère pas encore les données Wellness (sommeil, HRV, Body Battery, etc.). Ce sera une étape séparée après validation de la qualité des données FIT.
-- Les artefacts GitHub sont temporaires (7 jours dans le workflow). Télécharger et archiver les exports utiles dans un espace privé.
-- Les fichiers peuvent contenir des coordonnées GPS et des données personnelles. Garder le dépôt privé et ne jamais publier les artefacts.
+## Niveau de vigilance commun
+`level.json` (calculé par `scripts/build_data.py`, fonction `build_level`) est lu par le dashboard de veille ET le wallboard : même niveau partout. Sans ce fichier, les deux pages appliquent la même formule en local. Le périmètre surveillé n'influence pas le niveau.
 
-## Sécurité
-
-Ne jamais commiter clé API, token, export JSON, ZIP Garmin ou fichier FIT. En cas de fuite de clé, la révoquer et en générer une nouvelle.
+## Bon à savoir
+- Les flux sont définis en haut de `scripts/build_data.py` (liste `FEEDS`, mêmes id que le dashboard). Le bouton « Flux » du dashboard ne sert plus qu'au mode direct de secours.
+- Un flux qui échoue côté serveur garde son ancien contenu ; l'erreur apparaît dans `meta.json` et dans la fenêtre « Flux ».
+- GitHub peut retarder ou suspendre les workflows planifiés (inactivité du dépôt, forte charge) : en cas d'arrêt, relance manuellement.
+- La branche `data` est écrasée à chaque exécution (un seul commit) pour ne pas gonfler le dépôt.
